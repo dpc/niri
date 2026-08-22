@@ -217,6 +217,25 @@ binds {
 }
 ```
 
+### Short Mod Taps (fork extension)
+
+You can run an action after a short press and release of the compositor `Mod` key:
+
+```kdl
+binds {
+    Mod tap-ms=200 { toggle-overview; }
+}
+```
+
+Niri forwards both the Mod press and release events. The action runs when you release
+the same physical key no more than `tap-ms` milliseconds after pressing it, provided
+you did not press another keyboard key in between. Pointer and tablet input do not
+cancel the tap.
+
+Use `tap-ms` on a bare `Mod` bind with a direct or `press` action. Tap binds do not
+repeat and cannot use `release` actions or `pass-through=false`. Ordinary upstream
+press and release bindings without `tap-ms` are unaffected.
+
 ### Scroll Bindings
 
 You can bind mouse wheel scroll ticks using the following syntax.

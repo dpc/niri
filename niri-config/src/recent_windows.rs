@@ -150,6 +150,7 @@ impl From<MruBind> for Bind {
             repeat: true,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: x.allow_inhibiting,
             hotkey_overlay_title: x.hotkey_overlay_title,

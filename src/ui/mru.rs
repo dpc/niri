@@ -1840,6 +1840,7 @@ fn make_preset_opened_binds() -> Vec<Bind> {
             repeat: true,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: false,
             hotkey_overlay_title: None,

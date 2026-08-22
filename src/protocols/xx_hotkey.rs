@@ -383,6 +383,7 @@ fn make_bind(key: Key, id: u32) -> Bind {
         repeat: false,
         pass_through: None,
         cooldown: None,
+        tap: None,
         allow_when_locked: false,
         allow_inhibiting: true,
         hotkey_overlay_title: None,
