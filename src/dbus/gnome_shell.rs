@@ -130,6 +130,7 @@ impl GlobalShortcutsPortalBinds {
             repeat: false,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: true,
             hotkey_overlay_title: None,

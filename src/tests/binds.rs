@@ -129,6 +129,16 @@ fn set_up(config: &str) -> (Fixture, ClientId, WlSurface) {
 }
 
 fn run_f(f: &mut Fixture, id: ClientId, surface: &WlSurface, input: &str) -> String {
+    run_f_at_time(f, id, surface, input, 0)
+}
+
+fn run_f_at_time(
+    f: &mut Fixture,
+    id: ClientId,
+    surface: &WlSurface,
+    input: &str,
+    time_ms: u64,
+) -> String {
     let state = f.niri_state();
     let keyboard = state.niri.seat.get_keyboard().unwrap();
     let ops = keyboard.with_xkb_state(state, |xkb| {
@@ -174,7 +184,7 @@ fn run_f(f: &mut Fixture, id: ClientId, surface: &WlSurface, input: &str) -> Str
                 let state = f.niri_state();
                 state.process_input_event(InputEvent::<TestInputBackend>::Keyboard {
                     event: TestKeyboardKeyEvent {
-                        time: InputTime::from_micros(0),
+                        time: InputTime::from_micros(time_ms * 1000),
                         code,
                         state: key_state,
                         count: 1, // niri doesn't use this
@@ -229,6 +239,40 @@ fn run_f(f: &mut Fixture, id: ClientId, surface: &WlSurface, input: &str) -> Str
 fn run(config: &str, input: &str) -> String {
     let (mut f, id, surface) = set_up(config);
     run_f(&mut f, id, &surface, input)
+}
+
+#[test]
+fn lone_mod_tap() {
+    let config = "binds {\nMod tap-ms=200 { close-window; }\n}";
+    for (input, elapsed, actions) in [
+        ("-LWIN", 199, 1),
+        ("-LWIN", 200, 1),
+        ("-LWIN", 201, 0),
+        ("+LatA -LatA -LWIN", 100, 0),
+        ("+RTSH -RTSH -LWIN", 100, 0),
+        ("+RWIN -RWIN -LWIN", 100, 0),
+        ("+RWIN -LWIN -RWIN", 100, 0),
+        ("+LatA -LatA +RWIN -RWIN -LWIN", 100, 0),
+        ("+MouseLeft -MouseLeft -LWIN", 100, 1),
+    ] {
+        let (mut f, id, surface) = set_up(config);
+        let press = run_f_at_time(&mut f, id, &surface, "+LWIN", 1000);
+        assert!(press.contains("surface key pressed: 125"));
+        assert!(!press.contains("niri test-action"));
+        let release = run_f_at_time(&mut f, id, &surface, input, 1000 + elapsed);
+        assert_eq!(f.niri().test_action_count, actions, "{input}, {elapsed}");
+        assert!(release.contains("surface key released: 125"));
+    }
+
+    let (mut f, id, surface) = set_up(config);
+    run_f(&mut f, id, &surface, "+RTSH +LWIN -LWIN -RTSH");
+    assert_eq!(f.niri().test_action_count, 0);
+
+    // Millisecond timestamps wrap, but elapsed time still stays short.
+    let (mut f, id, surface) = set_up(config);
+    run_f_at_time(&mut f, id, &surface, "+LWIN", u64::from(u32::MAX) - 50);
+    run_f_at_time(&mut f, id, &surface, "-LWIN", u64::from(u32::MAX) + 50);
+    assert_eq!(f.niri().test_action_count, 1);
 }
 
 #[test]

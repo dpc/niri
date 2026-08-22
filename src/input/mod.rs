@@ -80,6 +80,17 @@ use backend_ext::{NiriInputBackend as InputBackend, NiriInputDevice as _};
 
 pub const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(400);
 
+/// A lone compositor-Mod press waiting for its matching physical key release.
+#[derive(Debug)]
+pub(crate) struct PendingModTap {
+    /// Physical key that armed this tap.
+    key_code: Keycode,
+    /// Backend timestamp in wrapping milliseconds.
+    pressed_at: u32,
+    /// Action and tap duration captured at press time.
+    bind: Bind,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TabletData {
     pub aspect_ratio: f64,
@@ -483,6 +494,10 @@ impl State {
         let serial = SERIAL_COUNTER.next_serial();
         let time = Event::time(&event);
         let pressed = event.state() == KeyState::Pressed;
+        let modifiers_before = self.niri.seat.get_keyboard().unwrap().modifier_state();
+        // Every keyboard press cancels a tap, even if accessibility or UI consumes it.
+        let mod_tap_was_pending = cancel_mod_tap_on_press(&mut self.niri.pending_mod_tap, pressed);
+        let mut mod_tap_action = None;
 
         // Stop bind key repeat on any release. This won't work 100% correctly in cases like:
         // 1. Press Mod
@@ -661,6 +676,47 @@ impl State {
                     return ShouldInterceptResult::InterceptOnly;
                 }
 
+                if pressed {
+                    if !mod_tap_was_pending
+                        && is_bare_mod_press(modified, mod_key, modifiers_before, *mods)
+                    {
+                        let bind = {
+                            let config = this.niri.config.borrow();
+                            let bind = make_binds_iter(
+                                &config,
+                                &this.niri.screenshot_ui,
+                                &mut this.niri.window_mru_ui,
+                                #[cfg(feature = "dbus")]
+                                &this.niri.global_shortcuts_portal_binds,
+                                this.niri.keyboard_focus.is_overview(),
+                                modifiers,
+                            )
+                            .find(|bind| bind.tap.is_some())
+                            .cloned();
+                            bind
+                        };
+                        if let Some(bind) = bind {
+                            if !(is_inhibiting_shortcuts && bind.allow_inhibiting
+                                || this.niri.is_locked() && !bind_allowed_when_locked(&bind, true)
+                                || this.niri.screenshot_ui.is_open()
+                                    && !bind_allowed_during_screenshot(&bind, true))
+                            {
+                                this.niri.pending_mod_tap = Some(PendingModTap {
+                                    key_code,
+                                    pressed_at: (time.micros() / 1000) as u32,
+                                    bind,
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    mod_tap_action = finish_mod_tap(
+                        &mut this.niri.pending_mod_tap,
+                        key_code,
+                        (time.micros() / 1000) as u32,
+                    );
+                }
+
                 if this.niri.exit_confirm_dialog.is_open() && pressed {
                     if modified == Some(Keysym::Return) {
                         info!("quitting after confirming exit dialog");
@@ -775,6 +831,11 @@ impl State {
         }
 
         // Handle the bind, if the result came with one.
+        if let Some(bind) = mod_tap_action {
+            if !(is_inhibiting_shortcuts && bind.allow_inhibiting) {
+                self.handle_bind(bind, true, time);
+            }
+        }
         if let Some(bind) = result.into_bind() {
             if pressed && bind.repeat {
                 self.start_bind_repeat(bind.clone());
@@ -3651,6 +3712,7 @@ impl State {
                                 repeat: true,
                                 pass_through: None,
                                 cooldown: None,
+                                tap: None,
                                 allow_when_locked: false,
                                 allow_inhibiting: false,
                                 hotkey_overlay_title: None,
@@ -3664,6 +3726,7 @@ impl State {
                                 repeat: true,
                                 pass_through: None,
                                 cooldown: None,
+                                tap: None,
                                 allow_when_locked: false,
                                 allow_inhibiting: false,
                                 hotkey_overlay_title: None,
@@ -3713,6 +3776,7 @@ impl State {
                             repeat: true,
                             pass_through: None,
                             cooldown: Some(Duration::from_millis(50)),
+                            tap: None,
                             allow_when_locked: false,
                             allow_inhibiting: false,
                             hotkey_overlay_title: None,
@@ -3726,6 +3790,7 @@ impl State {
                             repeat: true,
                             pass_through: None,
                             cooldown: Some(Duration::from_millis(50)),
+                            tap: None,
                             allow_when_locked: false,
                             allow_inhibiting: false,
                             hotkey_overlay_title: None,
@@ -3741,6 +3806,7 @@ impl State {
                             repeat: true,
                             pass_through: None,
                             cooldown: Some(Duration::from_millis(50)),
+                            tap: None,
                             allow_when_locked: false,
                             allow_inhibiting: false,
                             hotkey_overlay_title: None,
@@ -3754,6 +3820,7 @@ impl State {
                             repeat: true,
                             pass_through: None,
                             cooldown: Some(Duration::from_millis(50)),
+                            tap: None,
                             allow_when_locked: false,
                             allow_inhibiting: false,
                             hotkey_overlay_title: None,
@@ -5247,6 +5314,7 @@ fn find_bind<'a, I: Iterator<Item = &'a Bind> + Clone>(
             repeat: false,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             // In a worst-case scenario, the user has no way to unlock the compositor and a
             // misbehaving client has a keyboard shortcuts inhibitor, "jailing" the user.
@@ -5263,6 +5331,10 @@ fn find_bind<'a, I: Iterator<Item = &'a Bind> + Clone>(
     let find = |mut bindings: I, key: Keysym| {
         bindings
             .find(|bind| {
+                // Tap actions use their own duration and keyboard-only cancellation state.
+                if bind.tap.is_some() {
+                    return false;
+                }
                 let bind_trigger = bind.key.trigger;
                 // Check that the bind modifiers match the held modifiers.
                 //
@@ -5312,6 +5384,35 @@ fn find_bind<'a, I: Iterator<Item = &'a Bind> + Clone>(
 
     let mut keys = modified.into_iter().chain(raw.iter().copied());
     keys.find_map(|key| find(bindings.clone(), key))
+}
+
+fn is_bare_mod_press(
+    keysym: Option<Keysym>,
+    mod_key: ModKey,
+    modifiers_before: ModifiersState,
+    modifiers_after: ModifiersState,
+) -> bool {
+    let modifier = mod_key.to_modifiers();
+    !modifiers_from_state(modifiers_before).contains(modifier)
+        && keysym.is_some_and(|key| mod_key.matches_keysym(key))
+        && modifiers_from_state(modifiers_after) == modifier
+}
+
+fn cancel_mod_tap_on_press(pending: &mut Option<PendingModTap>, pressed: bool) -> bool {
+    pressed && pending.take().is_some()
+}
+
+fn finish_mod_tap(
+    pending: &mut Option<PendingModTap>,
+    key_code: Keycode,
+    released_at: u32,
+) -> Option<Bind> {
+    if pending.as_ref()?.key_code != key_code {
+        return None;
+    }
+    let pending = pending.take().unwrap();
+    let elapsed = Duration::from_millis(u64::from(released_at.wrapping_sub(pending.pressed_at)));
+    (elapsed <= pending.bind.tap.unwrap()).then_some(pending.bind)
 }
 
 fn trigger_matches_keysym(trigger: Trigger, key: Keysym, mod_key: ModKey) -> bool {
@@ -6002,6 +6103,7 @@ fn hardcoded_overview_binds<'a>() -> impl Iterator<Item = &'a Bind> + Clone {
             repeat,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: false,
             hotkey_overlay_title: None,
@@ -6102,6 +6204,7 @@ mod tests {
             repeat: false,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: true,
             hotkey_overlay_title: None,

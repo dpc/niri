@@ -26,6 +26,8 @@ pub struct Bind {
     pub repeat: bool,
     pub pass_through: Option<bool>,
     pub cooldown: Option<Duration>,
+    /// Maximum duration of a lone compositor-Mod tap.
+    pub tap: Option<Duration>,
     pub allow_when_locked: bool,
     pub allow_inhibiting: bool,
     pub hotkey_overlay_title: Option<Option<String>>,
@@ -1089,6 +1091,7 @@ where
         let mut repeat_node = None;
         let mut pass_through = None;
         let mut cooldown = None;
+        let mut tap = None;
         let mut allow_when_locked = false;
         let mut allow_when_locked_node = None;
         let mut allow_inhibiting = true;
@@ -1123,6 +1126,11 @@ where
                         knuffel::traits::DecodeScalar::decode(val, ctx)?,
                     ));
                 }
+                "tap-ms" => {
+                    tap = Some(Duration::from_millis(
+                        knuffel::traits::DecodeScalar::decode(val, ctx)?,
+                    ));
+                }
                 "allow-when-locked" => {
                     allow_when_locked = knuffel::traits::DecodeScalar::decode(val, ctx)?;
                     allow_when_locked_node = Some(name);
@@ -1152,6 +1160,7 @@ where
             repeat: true,
             pass_through: None,
             cooldown: None,
+            tap: None,
             allow_when_locked: false,
             allow_inhibiting: true,
             hotkey_overlay_title: None,
@@ -1312,12 +1321,26 @@ where
             }
         };
 
+        if tap.is_some()
+            && (key.trigger != Trigger::CompositorMod
+                || key.modifiers != Modifiers::COMPOSITOR
+                || !matches!(action, BoundAction::Press(_))
+                || pass_through == Some(false))
+        {
+            ctx.emit_error(DecodeError::unexpected(
+                node,
+                "keybind",
+                "tap-ms requires a bare Mod bind with a direct or press action and pass-through",
+            ));
+        }
+
         Ok(Self {
             key,
             action,
-            repeat,
+            repeat: if tap.is_some() { false } else { repeat },
             pass_through,
             cooldown,
+            tap,
             allow_when_locked,
             allow_inhibiting,
             hotkey_overlay_title,
@@ -1480,6 +1503,27 @@ impl FromStr for Key {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_mod_tap_bind() {
+        let parse = |bind: &str| crate::Config::parse_mem(&format!("binds {{\n{bind}\n}}"));
+        let config = parse("Mod tap-ms=200 { toggle-overview; }").unwrap();
+        let bind = &config.binds.0[0];
+        assert_eq!(bind.key.trigger, Trigger::CompositorMod);
+        assert_eq!(bind.tap, Some(Duration::from_millis(200)));
+        assert!(!bind.repeat);
+        assert!(parse("Mod { toggle-overview; }").is_ok());
+        assert!(parse("Mod { release { toggle-overview; }; }").is_ok());
+        for invalid in [
+            "Mod+Space tap-ms=200 { toggle-overview; }",
+            "Ctrl+Mod tap-ms=200 { toggle-overview; }",
+            "Super tap-ms=200 { toggle-overview; }",
+            "Mod tap-ms=200 { release { toggle-overview; }; }",
+            "Mod tap-ms=200 pass-through=false { toggle-overview; }",
+        ] {
+            assert!(parse(invalid).is_err(), "{invalid}");
+        }
+    }
 
     #[test]
     fn parse_xf86_screensaver() {
