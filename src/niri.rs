@@ -149,7 +149,7 @@ use crate::input::scroll_tracker::ScrollTracker;
 use crate::input::{
     apply_libinput_settings, mods_with_finger_scroll_binds, mods_with_horizontal_wheel_binds,
     mods_with_mouse_binds, mods_with_tablet_stylus_binds, mods_with_vertical_wheel_binds,
-    TabletData,
+    PendingModTap, TabletData,
 };
 use crate::ipc::server::IpcServer;
 use crate::layer::mapped::LayerSurfaceRenderElement;
@@ -364,6 +364,8 @@ pub struct Niri {
     pub suppressed_buttons: HashSet<u32>,
     /// Binds whose release action is pending, keyed by the key code.
     pub pending_release_binds: HashMap<Keycode, Bind>,
+    /// A lone compositor-Mod press waiting for its matching release.
+    pub(crate) pending_mod_tap: Option<PendingModTap>,
     /// Same as `pending_release_binds`, but for mouse buttons, keyed by the button code.
     pub pending_mouse_release_binds: HashMap<u32, Bind>,
     /// Same as `pending_release_binds`, but for tablet tool buttons, keyed by the button code.
@@ -2945,6 +2947,7 @@ impl Niri {
             suppressed_keys: HashSet::new(),
             suppressed_buttons: HashSet::new(),
             pending_release_binds: HashMap::new(),
+            pending_mod_tap: None,
             pending_mouse_release_binds: HashMap::new(),
             pending_tablet_release_binds: HashMap::new(),
             bind_cooldown_timers: HashMap::new(),
@@ -6841,6 +6844,7 @@ impl Niri {
         self.suppressed_keys.clear();
         self.suppressed_buttons.clear();
         self.pending_release_binds.clear();
+        self.pending_mod_tap = None;
         self.pending_mouse_release_binds.clear();
         self.pending_tablet_release_binds.clear();
 

@@ -772,6 +772,7 @@ impl ScreenshotUi {
                 repeat: false, // Not useful for these actions.
                 pass_through: None,
                 cooldown: None,
+                tap: None,
                 allow_when_locked: true,
                 allow_inhibiting: false,
                 hotkey_overlay_title: None,
