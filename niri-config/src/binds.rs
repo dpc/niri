@@ -386,6 +386,8 @@ pub enum Action {
     FocusWorkspaceUpUnderMouse,
     FocusWorkspace(#[knuffel(argument)] WorkspaceReference),
     FocusWorkspacePrevious,
+    SplitOrJoinWorkspaceBelow,
+    SplitOrJoinWorkspaceAbove,
     MoveWindowToWorkspaceDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowToWorkspaceUp(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowToWorkspace(
@@ -742,6 +744,8 @@ impl From<niri_ipc::Action> for Action {
                 Self::FocusWorkspace(WorkspaceReference::from(reference))
             }
             niri_ipc::Action::FocusWorkspacePrevious {} => Self::FocusWorkspacePrevious,
+            niri_ipc::Action::SplitOrJoinWorkspaceBelow {} => Self::SplitOrJoinWorkspaceBelow,
+            niri_ipc::Action::SplitOrJoinWorkspaceAbove {} => Self::SplitOrJoinWorkspaceAbove,
             niri_ipc::Action::MoveWindowToWorkspaceDown { focus } => {
                 Self::MoveWindowToWorkspaceDown(focus)
             }

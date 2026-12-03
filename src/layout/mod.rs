@@ -2155,6 +2155,24 @@ impl<W: LayoutElement> Layout<W> {
         workspace.focus_window_up_or_bottom();
     }
 
+    /// Moves the focused window into its own adjacent workspace, or joins the neighbor if alone.
+    pub fn split_or_join_workspace(&mut self, below: bool) {
+        // The dragged window is detached from the workspace until the move finishes.
+        if matches!(self.interactive_move, Some(InteractiveMoveState::Moving(_))) {
+            return;
+        }
+        let Some(ws) = self.active_workspace() else {
+            return;
+        };
+        if ws.windows().nth(1).is_some() {
+            self.move_to_new_workspace(None, below, true);
+        } else if below {
+            self.move_to_workspace_down(true);
+        } else {
+            self.move_to_workspace_up(true);
+        }
+    }
+
     pub fn move_to_workspace_up(&mut self, focus: bool) {
         let Some(monitor) = self.active_monitor() else {
             return;

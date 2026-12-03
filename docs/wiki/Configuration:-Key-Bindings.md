@@ -618,3 +618,14 @@ binds {
     Mod+Ctrl+C { move-window-to-new-workspace-below "chat" focus=false; }
 }
 ```
+
+#### `split-or-join-workspace-below`, `split-or-join-workspace-above`
+
+Move the focused window to a new workspace just below or above the current one. If it’s the only window on its workspace, move it to the adjacent workspace in that direction instead. You follow the window in either case. Both tiled and floating windows count when determining whether the focused window is alone.
+
+```kdl
+binds {
+    Mod+Ctrl+J { split-or-join-workspace-below; }
+    Mod+Ctrl+K { split-or-join-workspace-above; }
+}
+```

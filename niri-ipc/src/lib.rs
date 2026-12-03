@@ -644,6 +644,10 @@ pub enum Action {
     },
     /// Focus the previous workspace.
     FocusWorkspacePrevious {},
+    /// Move the focused window to a new workspace below, or to the adjacent workspace if alone.
+    SplitOrJoinWorkspaceBelow {},
+    /// Move the focused window to a new workspace above, or to the adjacent workspace if alone.
+    SplitOrJoinWorkspaceAbove {},
     /// Move the focused window to the workspace below.
     MoveWindowToWorkspaceDown {
         /// Whether the focus should follow the target workspace.

@@ -546,6 +546,9 @@ enum Op {
     FocusWorkspace(#[proptest(strategy = "0..=4usize")] usize),
     FocusWorkspaceAutoBackAndForth(#[proptest(strategy = "0..=4usize")] usize),
     FocusWorkspacePrevious,
+    SplitOrJoinWorkspace {
+        below: bool,
+    },
     MoveWindowToWorkspaceDown(bool),
     MoveWindowToWorkspaceUp(bool),
     MoveWindowToWorkspace {
@@ -1264,6 +1267,7 @@ impl Op {
                 layout.switch_workspace_auto_back_and_forth(idx)
             }
             Op::FocusWorkspacePrevious => layout.switch_workspace_previous(),
+            Op::SplitOrJoinWorkspace { below } => layout.split_or_join_workspace(below),
             Op::MoveWindowToWorkspaceDown(focus) => layout.move_to_workspace_down(focus),
             Op::MoveWindowToWorkspaceUp(focus) => layout.move_to_workspace_up(focus),
             Op::MoveWindowToWorkspace {
@@ -1964,6 +1968,8 @@ fn operations_dont_panic() {
         Op::FocusWorkspace(2),
         Op::MoveWindowToWorkspaceDown(true),
         Op::MoveWindowToWorkspaceUp(true),
+        Op::SplitOrJoinWorkspace { below: true },
+        Op::SplitOrJoinWorkspace { below: false },
         Op::MoveWindowToWorkspace {
             window_id: None,
             workspace_idx: 1,
@@ -2169,6 +2175,8 @@ fn operations_from_starting_state_dont_panic() {
         Op::FocusWorkspace(3),
         Op::MoveWindowToWorkspaceDown(true),
         Op::MoveWindowToWorkspaceUp(true),
+        Op::SplitOrJoinWorkspace { below: true },
+        Op::SplitOrJoinWorkspace { below: false },
         Op::MoveWindowToWorkspace {
             window_id: None,
             workspace_idx: 1,
@@ -2596,6 +2604,68 @@ fn set_up_for_new_workspace() -> Vec<Op> {
             params: TestWindowParams::new(2),
         },
     ]
+}
+
+#[test]
+fn split_or_join_workspace() {
+    for below in [true, false] {
+        for floating in [true, false] {
+            let mut ops = set_up_for_new_workspace();
+            if floating {
+                ops.push(Op::ToggleWindowFloating { id: None });
+            }
+            ops.extend([Op::SplitOrJoinWorkspace { below }, Op::CompleteAnimations]);
+            let mut layout = check_ops(ops);
+            let expected = if below { [1, 2, 3] } else { [2, 1, 3] };
+            let expected = expected.map(|id| vec![id]).into_iter().chain([vec![]]);
+            let mon = layout.active_monitor_ref().unwrap();
+            assert_eq!(ws_window_ids(mon), Vec::from_iter(expected));
+            assert_eq!(layout.focus().unwrap().id(), &2);
+
+            // Reverse the move now that window 2 is alone: it should rejoin window 1.
+            check_ops_on_layout(
+                &mut layout,
+                [
+                    Op::SplitOrJoinWorkspace { below: !below },
+                    Op::CompleteAnimations,
+                ],
+            );
+            let mon = layout.active_monitor_ref().unwrap();
+            let mut ids = ws_window_ids(mon);
+            ids[0].sort_unstable();
+            assert_eq!(ids, [vec![1, 2], vec![3], vec![]]);
+            assert_eq!(layout.focus().unwrap().id(), &2);
+        }
+    }
+}
+
+#[test]
+fn split_or_join_workspace_during_interactive_move() {
+    let mut ops = set_up_for_new_workspace();
+    ops.extend([
+        Op::InteractiveMoveBegin {
+            window: 2,
+            output_idx: 1,
+            px: 0.,
+            py: 0.,
+        },
+        Op::InteractiveMoveUpdate {
+            window: 2,
+            dx: 1000.,
+            dy: 0.,
+            output_idx: 1,
+            px: 0.,
+            py: 0.,
+        },
+        Op::SplitOrJoinWorkspace { below: true },
+        Op::CompleteAnimations,
+    ]);
+    let layout = check_ops(ops);
+    assert_eq!(layout.focus().unwrap().id(), &2);
+    assert_eq!(
+        ws_window_ids(layout.active_monitor_ref().unwrap()),
+        [vec![1], vec![3], vec![]]
+    );
 }
 
 #[test]

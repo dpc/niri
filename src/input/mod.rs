@@ -1730,6 +1730,12 @@ impl State {
                 // FIXME: granular
                 self.niri.queue_redraw_all();
             }
+            Action::SplitOrJoinWorkspaceBelow | Action::SplitOrJoinWorkspaceAbove => {
+                let below = matches!(action, Action::SplitOrJoinWorkspaceBelow);
+                self.niri.layout.split_or_join_workspace(below);
+                self.maybe_warp_cursor_to_focus();
+                self.niri.queue_redraw_all();
+            }
             Action::MoveWindowToWorkspaceDown(focus) => {
                 self.niri.layout.move_to_workspace_down(focus);
                 self.maybe_warp_cursor_to_focus();
