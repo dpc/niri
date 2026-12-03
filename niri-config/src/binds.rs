@@ -395,6 +395,8 @@ pub enum Action {
         #[knuffel(property(name = "skip-animation"), default)] bool,
     ),
     FocusWorkspacePrevious(#[knuffel(property(name = "skip-animation"), default)] bool),
+    SplitOrJoinWorkspaceBelow,
+    SplitOrJoinWorkspaceAbove,
     MoveWindowToWorkspaceDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowToWorkspaceUp(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowToWorkspace(
@@ -770,6 +772,8 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::FocusWorkspacePrevious { skip_animation } => {
                 Self::FocusWorkspacePrevious(skip_animation)
             }
+            niri_ipc::Action::SplitOrJoinWorkspaceBelow {} => Self::SplitOrJoinWorkspaceBelow,
+            niri_ipc::Action::SplitOrJoinWorkspaceAbove {} => Self::SplitOrJoinWorkspaceAbove,
             niri_ipc::Action::MoveWindowToWorkspaceDown { focus } => {
                 Self::MoveWindowToWorkspaceDown(focus)
             }

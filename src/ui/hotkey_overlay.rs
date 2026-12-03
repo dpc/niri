@@ -272,7 +272,7 @@ fn collect_actions(config: &Config) -> Vec<&Action> {
         action_focus_workspace_up,
     ]);
 
-    // Prefer move-column-to-workspace-down, but fall back to move-window-to-workspace-down.
+    // Prefer the column move, then the window move, then the conditional split or join.
     actions.push(
         find_bound_action(
             binds,
@@ -280,6 +280,7 @@ fn collect_actions(config: &Config) -> Vec<&Action> {
                 &Action::MoveColumnToWorkspaceDown(true),
                 &Action::MoveColumnToWorkspaceDown(false),
                 &Action::MoveWindowToWorkspaceDown(true),
+                &Action::SplitOrJoinWorkspaceBelow,
                 &Action::MoveWindowToWorkspaceDown(false),
             ],
         )
@@ -294,6 +295,7 @@ fn collect_actions(config: &Config) -> Vec<&Action> {
                 &Action::MoveColumnToWorkspaceUp(true),
                 &Action::MoveColumnToWorkspaceUp(false),
                 &Action::MoveWindowToWorkspaceUp(true),
+                &Action::SplitOrJoinWorkspaceAbove,
                 &Action::MoveWindowToWorkspaceUp(false),
             ],
         )
@@ -526,7 +528,9 @@ fn action_name(action: &Action) -> String {
         Action::FocusWorkspaceUp(_) => String::from("Switch Workspace Up"),
         Action::MoveColumnToWorkspaceDown(_) => String::from("Move Column to Workspace Down"),
         Action::MoveColumnToWorkspaceUp(_) => String::from("Move Column to Workspace Up"),
+        Action::SplitOrJoinWorkspaceBelow => String::from("Split or Join Workspace Below"),
         Action::MoveWindowToWorkspaceDown(_) => String::from("Move Window to Workspace Down"),
+        Action::SplitOrJoinWorkspaceAbove => String::from("Split or Join Workspace Above"),
         Action::MoveWindowToWorkspaceUp(_) => String::from("Move Window to Workspace Up"),
         Action::SwitchPresetColumnWidth => String::from("Switch Preset Column Widths"),
         Action::MaximizeColumn => String::from("Maximize Column"),
